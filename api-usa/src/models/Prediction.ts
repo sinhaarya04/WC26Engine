@@ -25,7 +25,7 @@ import { Schema, model, type InferSchemaType } from "mongoose";
  */
 const PredictionSchema = new Schema(
   {
-    userId:            { type: Schema.Types.ObjectId, required: true, ref: "User" },
+    userId:            { type: String, required: true, ref: "User" },
     matchId:           { type: Number, required: true },
     homeScorePred:     { type: Number, default: null },
     awayScorePred:     { type: Number, default: null },

@@ -1,20 +1,15 @@
 import { Router } from "express";
-import { register, login, authenticate } from "../controllers/auth.controller";
+import { requireAuth } from "../middleware/auth";
+import { getMe } from "../controllers/auth.controller";
 
 /**
- * /auth router. Multi-tenant flow:
- *   POST /auth/register { name, email, password, companyId }
- *   POST /auth/login    { email, password }
+ * /auth router. Auth is handled by Supabase; this just exposes the
+ * current user's profile for the frontend.
  *
- * companyId is picked from the seeded list on the client (see
- * GET /companies?q=) and validated server-side.
- *
- * /auth/authenticate is kept as a back-compat alias for the upstream client.
+ *   GET /auth/me — returns { user: { id, name, email } }
  */
 const router = Router();
 
-router.post("/register", register);
-router.post("/login", login);
-router.post("/authenticate", authenticate);
+router.get("/me", requireAuth, getMe);
 
 export default router;

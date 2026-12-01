@@ -11,6 +11,8 @@ export interface AppConfig {
   MONGODB_URL: string;
   JWT_SECRET: string;
   SECRET: string;
+  SUPABASE_JWT_SECRET: string;
+  SUPABASE_URL: string;
   ACCESSCODEDEV: string;
   RATE_LIMIT_WINDOW: number;
   RATE_LIMIT_MAX: number;
@@ -55,6 +57,8 @@ export function loadEnvConfig(): AppConfig {
     // In dev/test the fallback keeps local workflows + the test suite working.
     JWT_SECRET: process.env.JWT_SECRET || "worldcup2026_dev_secret_key",
     SECRET: process.env.SECRET || "worldcup2026_secret",
+    SUPABASE_JWT_SECRET: process.env.SUPABASE_JWT_SECRET || "super-secret-jwt-token-with-at-least-32-characters-long",
+    SUPABASE_URL: process.env.SUPABASE_URL || "",
     ACCESSCODEDEV: process.env.ACCESSCODEDEV || "devcode123",
     RATE_LIMIT_WINDOW: parseInt(process.env.RATE_LIMIT_WINDOW || "60000", 10),
     RATE_LIMIT_MAX: parseInt(process.env.RATE_LIMIT_MAX || "500", 10),
@@ -95,6 +99,9 @@ function assertSecretsForEnv(c: AppConfig): void {
   const missing: string[] = [];
   if (!process.env.SECRET || process.env.SECRET === "worldcup2026_secret") {
     missing.push("SECRET (JWT signing key — must be a long random string, NOT the dev placeholder)");
+  }
+  if (!process.env.SUPABASE_JWT_SECRET || process.env.SUPABASE_JWT_SECRET.includes("super-secret")) {
+    missing.push("SUPABASE_JWT_SECRET (from Supabase Dashboard → Settings → API → JWT Secret)");
   }
   if (!process.env.MONGODB_URL) {
     missing.push("MONGODB_URL (MongoDB connection string)");

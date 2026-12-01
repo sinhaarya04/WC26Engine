@@ -13,7 +13,7 @@ import { Schema, model, type InferSchemaType } from "mongoose";
  */
 const ScoreSchema = new Schema(
   {
-    userId:      { type: Schema.Types.ObjectId, required: true, ref: "User" },
+    userId:      { type: String, required: true, ref: "User" },
     matchId:     { type: Number, required: true },
     points:      { type: Number, required: true, default: 0 },
     // Mirror of ScoreBreakdown — written by scoreMatch, read by leaderboard.
