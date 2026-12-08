@@ -27,7 +27,7 @@ WC26Engine is a multi-tenant prediction game where employees across companies re
 - **Multi-tenant** — Company-scoped leaderboards + cross-company overall rankings
 - **Third-place slot solver** — Backtracking algorithm assigns best 8 third-place teams to R32 slots per FIFA rules
 - **Deadline enforcement** — Server-side cutoff; submissions lock automatically
-- **JWT auth** — Register/login with company affiliation
+- **Supabase auth** — Supabase issues the JWT; the API verifies it (ES256/RS256 via the project JWKS, or HS256 via the legacy secret) and creates the user on first request
 
 ---
 
@@ -36,7 +36,7 @@ WC26Engine is a multi-tenant prediction game where employees across companies re
 ```
 ┌──────────────────────────┐       ┌──────────────────────────┐
 │   tigress-picks-prototype│       │        api-usa           │
-│   (Vite + React + TS)    │──────▶│   (Express + TS + JWT)   │
+│   (Vite + React + TS)    │──────▶│ (Express + TS + Supabase)│
 │   Vercel (static)        │ REST  │   Vercel (serverless)    │
 └──────────────────────────┘       └────────────┬─────────────┘
                                                 │
@@ -49,7 +49,7 @@ WC26Engine is a multi-tenant prediction game where employees across companies re
 | Component | Stack | Deployment |
 |-----------|-------|------------|
 | **Frontend** | React 18, Vite 5, TypeScript | [Vercel](https://tigress-picks.vercel.app) |
-| **Backend** | Express, Mongoose, JWT, bcrypt | [Vercel](https://wc26-api.vercel.app) |
+| **Backend** | Express, Mongoose, Supabase JWT (jose) | [Vercel](https://wc26-api.vercel.app) |
 | **Database** | MongoDB Atlas (M0) | Cloud |
 
 ---
@@ -66,7 +66,7 @@ WC26Engine/
 │   │   ├── models/             # Mongoose schemas (User, Match, Prediction, Score, Company)
 │   │   ├── routes/             # Express routers
 │   │   ├── services/           # Bracket validator, scoring engine, leaderboard
-│   │   ├── middleware/         # JWT auth, admin guard
+│   │   ├── middleware/         # Supabase JWT auth, admin guard
 │   │   ├── seed/               # DB seeding scripts
 │   │   └── index.ts            # App entry point
 │   ├── data/matches.json       # Fixture data (seeder source)
@@ -82,6 +82,7 @@ WC26Engine/
 │   │   └── App.tsx             # Root component
 │   └── package.json
 │
+├── src/                        # Python prediction pipeline (see below)
 ├── matches.json                # Master fixture list (104 matches, all kickoff times)
 ├── teams.json                  # 48 qualified teams (seeds, pots, groups)
 ├── DEPLOY.md                   # Deployment guide
@@ -94,14 +95,12 @@ WC26Engine/
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `POST` | `/auth/register` | - | Create account with company |
-| `POST` | `/auth/login` | - | Sign in, receive JWT |
+| `GET` | `/auth/me` | JWT | Current user (created from the Supabase token on first call) |
 | `GET` | `/matches` | - | All 104 fixtures with resolved teams and results |
 | `GET` | `/companies?q=` | - | Company search (registration typeahead) |
 | `GET` | `/deadline` | - | Submission deadline + server clock |
 | `GET` | `/predictions/bracket` | JWT | Current user's bracket |
 | `PUT` | `/predictions/bracket` | JWT | Submit/update full bracket (72 group + 32 knockout) |
-| `GET` | `/leaderboard/company` | JWT | Company-scoped leaderboard |
 | `GET` | `/leaderboard/overall` | JWT | Cross-company leaderboard |
 | `GET` | `/health` | - | Server status + DB connection |
 
@@ -147,6 +146,8 @@ npm run dev                        # http://localhost:5173
 |----------|----------|-------------|
 | `MONGODB_URL` | Yes | MongoDB Atlas connection string |
 | `SECRET` | Yes | JWT signing key |
+| `SUPABASE_JWT_SECRET` | Yes | Supabase legacy HS256 JWT secret |
+| `SUPABASE_URL` | No | Supabase project URL; enables JWKS verification for ES256/RS256 tokens |
 | `NODE_ENV` | Yes | `production` for prod |
 | `CORS_ORIGINS` | Yes | Comma-separated allowed origins |
 | `PORT` | No | Default: 3050 |
@@ -156,6 +157,39 @@ npm run dev                        # http://localhost:5173
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `VITE_API_BASE_URL` | Yes | Backend API URL (no trailing slash) |
+
+### Prediction pipeline (repo root `.env`)
+
+| Variable | Used by |
+|----------|---------|
+| `OPENAI_API_KEY` | `src/o3_deep_research.py`, `src/o3_knockout.py` |
+| `TIGRESS_PICKS_EMAIL`, `TIGRESS_PICKS_PASSWORD` | `src/submit_predictions.py` (export in the shell) |
+
+---
+
+## Prediction Pipeline (`src/`)
+
+Python scripts used to generate and submit our own bracket. Run them from `src/` (they import each other as top-level modules).
+
+| Script | What it does |
+|--------|--------------|
+| `team_researcher.py` | Maps FIFA seeds from `teams.json` to calibrated ELO ratings, plus confederation strength, host-nation and World Cup pedigree flags |
+| `feature_engine.py` | Turns two team profiles into match features and Poisson expected goals |
+| `research_overrides.py` | Hand-set scorelines with a written rationale per match, from deep research on all 48 teams |
+| `enhanced_predict.py` | Predicts all 72 group matches (bivariate Poisson, most likely score, then overrides), computes standings, writes `predictions_cache.json` |
+| `o3_deep_research.py` | Asks OpenAI `o3` for current form, injuries, odds and score calls per group; writes `o3_research_cache.json` |
+| `o3_knockout.py` | Asks `o3` to analyse the predicted knockout bracket; writes `o3_knockout_research.json` |
+| `submit_predictions.py` | Logs in to the live API and submits the bracket, matching games by team names |
+
+```bash
+pip install openai python-dotenv requests
+cd src
+python enhanced_predict.py
+python o3_deep_research.py      # optional, needs OPENAI_API_KEY
+TIGRESS_PICKS_EMAIL=... TIGRESS_PICKS_PASSWORD=... python submit_predictions.py
+```
+
+The three JSON caches are generated output and are gitignored.
 
 ---
 
